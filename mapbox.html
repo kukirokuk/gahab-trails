@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dahab trails in 3D</title>
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--panel:#2b1c17f2;--line:#5a4035;--ink:#fff5ec;--mute:#d3b9a9;--sea:#35dccb;--coral:#ff7f5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#2b1c17;color:var(--ink);font:400 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden}
+#map{position:absolute;inset:0}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel);padding:12px max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-radius:18px 18px 0 0}
+#chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px;scrollbar-width:none}
+button{font:600 16px/1 "Barlow Semi Condensed",system-ui,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer;flex:none}
+button:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+#chips button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#10302d}
+#go{background:var(--coral);border-color:var(--coral);color:#34110a;flex:1;font-size:18px;min-height:50px;border-radius:25px}
+#acts{display:flex;gap:8px;margin-top:10px}#acts #spin{min-height:50px;border-radius:25px}
+h1{font:600 22px/1.15 "Barlow Semi Condensed",system-ui,sans-serif;margin:0}
+p{margin:2px 0 6px;color:var(--mute);font-size:14px}
+#stats{font-size:15px}
+#prof{display:block;width:100%;height:58px;margin-top:4px}
+#msg{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:60px;background:var(--panel);border-radius:12px;padding:10px 14px;font-size:14px;width:fit-content;max-width:420px}
+#map .mapboxgl-ctrl-bottom-left,#map .mapboxgl-ctrl-bottom-right{bottom:var(--sheet,0)}
+[hidden]{display:none!important}
+.pin{font:600 13px/1 "Barlow Semi Condensed",sans-serif;color:#10302d;background:#fff;border-radius:12px;padding:5px 9px;white-space:nowrap}
+.pin.top{background:var(--coral);color:#34110a}
+.me{width:18px;height:18px;border-radius:50%;background:var(--sea);border:3px solid #fff}
+@media(min-width:760px){#sheet{left:16px;right:auto;bottom:32px;width:400px;border-radius:18px}#chips{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg" role="status">Loading the terrain…</div>
+<section id="sheet">
+  <div id="chips"></div>
+  <h1 id="name"></h1><p id="note"></p>
+  <div id="stats"></div>
+  <svg id="prof" aria-label="Height along the trail"></svg>
+  <div id="acts"><button id="go" disabled>Fly through</button><button id="spin" aria-pressed="true">Pause rotation</button></div>
+</section>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js"></script>
+<script>
+{
+const TOKEN='pk.eyJ1Ijoib2xla3NhbnItdiIsImEiOiJjbXk0aG9jeHoxMGg4MnlvMTJzYXp4bDh5In0.sEpkWpwOuypy0OPmvuXabg';
+const EXAG=1.25, $=id=>document.getElementById(id);
+// Lines come from Mapbox walking directions, lightly thinned. [lng, lat]
+const TRAILS=[
+{id:'ridge',chip:'Rocky Hills',name:'Rocky Hills Trail',from:'Trailhead',to:'North end',note:'Footpath north through the hills west of town. Komoot rates parts of it technical and hazardous.',c:[[34.471041,28.482672],[34.470669,28.483328],[34.470412,28.483724],[34.470353,28.483851],[34.469886,28.484086],[34.469774,28.484374],[34.469398,28.48436],[34.469473,28.484582],[34.469537,28.484775],[34.469419,28.485006],[34.469613,28.48552],[34.469763,28.485888],[34.469951,28.486147],[34.469897,28.486364],[34.469934,28.486675],[34.469728,28.486864],[34.469779,28.487132],[34.469771,28.487276],[34.469935,28.48733],[34.470134,28.487303],[34.470174,28.487209],[34.470328,28.487164],[34.470541,28.487268],[34.470677,28.487445],[34.470879,28.487531],[34.471088,28.487654],[34.471419,28.48806],[34.471644,28.488456],[34.471269,28.488433],[34.471081,28.488551],[34.470769,28.48871],[34.470279,28.488862],[34.470082,28.488942],[34.46995,28.488835],[34.470051,28.489133],[34.470062,28.489384],[34.470182,28.489624],[34.470221,28.489911],[34.470375,28.490176],[34.470558,28.490538],[34.470694,28.490917],[34.470896,28.491111],[34.470924,28.491421],[34.471081,28.491819],[34.471003,28.49202],[34.471048,28.492319],[34.471037,28.492621],[34.471145,28.492932],[34.471272,28.493041],[34.471264,28.493311],[34.471428,28.493527],[34.471531,28.493846],[34.471734,28.494337],[34.471864,28.494886],[34.47186,28.495289],[34.471994,28.496051],[34.472172,28.49672],[34.472421,28.497501],[34.472534,28.498095],[34.472755,28.498571],[34.473234,28.49904],[34.473738,28.499419],[34.47397,28.49969]]},
+{id:'galum',chip:'Blue Hole',name:'Blue Hole to Ras Abu Galum',from:'Blue Hole',to:'Ras Abu Galum',note:'The classic coastal path, squeezed between cliffs and the Red Sea.',c:[[34.537457,28.57265],[34.537388,28.572888],[34.537901,28.573025],[34.537826,28.573362],[34.53839,28.573459],[34.538541,28.573902],[34.538386,28.574206],[34.538735,28.574514],[34.539263,28.574771],[34.539449,28.575017],[34.540128,28.575471],[34.540609,28.575857],[34.540947,28.575996],[34.540774,28.57604],[34.541007,28.576335],[34.541419,28.576636],[34.542165,28.577637],[34.542486,28.578018],[34.543273,28.57875],[34.543598,28.579267],[34.543767,28.580115],[34.543912,28.580519],[34.544651,28.581231],[34.544689,28.581567],[34.544404,28.582276],[34.544179,28.583078],[34.543991,28.584105],[34.543946,28.585163],[34.54408,28.586104],[34.544367,28.587362],[34.544993,28.588677],[34.545113,28.589766],[34.54505,28.591944],[34.544935,28.593037],[34.545692,28.593749],[34.545636,28.594795],[34.546104,28.596308],[34.546471,28.597388],[34.547105,28.598133],[34.547828,28.599847],[34.548631,28.601328],[34.54913,28.602651],[34.549553,28.604353],[34.549763,28.605592],[34.550174,28.606548],[34.549658,28.606893],[34.549598,28.607331],[34.550065,28.607714],[34.550989,28.607981],[34.551523,28.608504],[34.552101,28.610106],[34.552042,28.610646],[34.551683,28.61094],[34.551956,28.611427],[34.552602,28.612053],[34.553525,28.612072],[34.554838,28.612254],[34.555482,28.613147],[34.557798,28.614341],[34.559252,28.615158],[34.559995,28.616921],[34.560855,28.618678]]},
+{id:'lagoon',chip:'Ras Abu Galum',name:'Ras Abu Galum headland',from:'Ras Abu Galum',to:'North shore',note:'Continues around the flat headland and up the coast. Very little climbing.',c:[[34.56086,28.618689],[34.561185,28.618776],[34.565292,28.618962],[34.566737,28.620058],[34.569496,28.622941],[34.572387,28.62421],[34.572584,28.628247],[34.572917,28.632015],[34.57127,28.63165],[34.568642,28.62992],[34.564963,28.628074],[34.562837,28.627781],[34.560298,28.62767],[34.558787,28.629574],[34.557604,28.631938],[34.55583,28.63436],[34.555231,28.635899],[34.555239,28.637647],[34.554952,28.639745],[34.554437,28.641633],[34.554385,28.644163],[34.554259,28.644664]]},
+{id:'oasis',chip:'Gnai oasis',name:'Wadi Gnai oasis',from:'Wadi road',to:'Oasis',note:'Easy walk up a granite wadi to a small oasis.',c:[[34.464492,28.457618],[34.463595,28.4566],[34.462443,28.455285],[34.461249,28.453913],[34.460818,28.453638],[34.460679,28.453266],[34.460078,28.453107],[34.459409,28.452506],[34.458749,28.45173],[34.45857,28.451293],[34.458337,28.450931],[34.4575,28.451067],[34.45651,28.451171],[34.455453,28.451388],[34.45471,28.451664],[34.453031,28.452581],[34.452725,28.452711],[34.452444,28.452668],[34.451169,28.451886],[34.449817,28.450987],[34.449112,28.451562],[34.449005,28.452062],[34.449151,28.453016],[34.44914,28.453252]]},
+{id:'south',chip:'Gnai south',name:'Wadi Gnai south branch',from:'Wadi fork',to:'Upper wadi',note:'A quieter side valley heading south. Mapped as a path; I found no hiker reports for it.',c:[[34.460696,28.45331],[34.460352,28.452601],[34.460038,28.451922],[34.459716,28.450998],[34.459542,28.450076],[34.45946,28.449393],[34.45945,28.448836],[34.459527,28.448018],[34.459715,28.447245],[34.459978,28.446751],[34.460177,28.445791],[34.460222,28.445421],[34.460066,28.444657],[34.459335,28.441944],[34.459139,28.44146],[34.458515,28.440653],[34.458386,28.440232],[34.45816,28.439364]]}];
+
+// --- geometry: resample every 10 m so distance maps to an index
+const STEP=10, KX=Math.cos(28.53*Math.PI/180)*111320, KY=110850;
+const dist=(a,b)=>Math.hypot((b[0]-a[0])*KX,(b[1]-a[1])*KY);
+const lerp=(a,b,t)=>a+(b-a)*t, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const ease=t=>t*t*(3-2*t);
+function smooth(arr,r){return arr.map((_,i)=>{const a=Math.max(0,i-r),b=Math.min(arr.length-1,i+r);let s=0;for(let j=a;j<=b;j++)s+=arr[j];return s/(b-a+1)})}
+for(const t of TRAILS){
+  const p=[t.c[0]];let left=STEP;
+  for(let i=1;i<t.c.length;i++){let a=t.c[i-1],b=t.c[i],d=dist(a,b),at=left;
+    while(at<=d){p.push([lerp(a[0],b[0],at/d),lerp(a[1],b[1],at/d)]);at+=STEP}
+    left=at-d}
+  p.push(t.c[t.c.length-1]);t.p=p;
+  t.len=t.c.reduce((s,c,i)=>i?s+dist(t.c[i-1],c):0,0);
+  const x=smooth(p.map(q=>q[0]),18),y=smooth(p.map(q=>q[1]),18);
+  t.s=p.map((_,i)=>[x[i],y[i]]);
+}
+const at=(arr,f)=>{f=clamp(f,0,arr.length-1);const i=Math.floor(f),j=Math.min(i+1,arr.length-1),k=f-i,a=arr[i],b=arr[j];return Array.isArray(a)?[lerp(a[0],b[0],k),lerp(a[1],b[1],k)]:lerp(a,b,k)};
+const line=c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}});
+
+let cur=null, mode='orbit', easing=false, holdUntil=0, spin=true, fly=null, last=0, ready=false, fallback=false;
+const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
+const label=t=>{$('go').textContent=t};
+
+if(!window.mapboxgl) say('The Mapbox library could not load. Check your connection and reopen the file.');
+else if(!mapboxgl.supported()) say('This browser cannot show 3D maps (WebGL is off).');
+else start();
+
+function start(){
+mapboxgl.accessToken=TOKEN;
+const map=window.__map=new mapboxgl.Map({container:'map',style:'mapbox://styles/mapbox/satellite-streets-v12',projection:'mercator',center:[34.5,28.52],zoom:11,pitch:60,maxPitch:85,attributionControl:true});
+map.addControl(new mapboxgl.NavigationControl({visualizePitch:true}),'top-right');
+const pin=(txt,cls)=>{const e=document.createElement('div');e.className=cls;e.textContent=txt;return e};
+const mk={a:new mapboxgl.Marker({element:pin('','pin'),anchor:'bottom'}),b:new mapboxgl.Marker({element:pin('','pin'),anchor:'bottom'}),
+  top:new mapboxgl.Marker({element:pin('Highest point','pin top'),anchor:'bottom'}),me:new mapboxgl.Marker({element:pin('','me')})};
+
+function useAws(){
+  if(fallback)return;fallback=true;
+  map.setTerrain(null);if(map.getSource('dem'))map.removeSource('dem');
+  map.addSource('dem',{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:14,tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],attribution:'Terrain: Mapzen / AWS'});
+  map.setTerrain({source:'dem',exaggeration:EXAG});
+  if(cur)measure(cur);
+}
+// Some accounts are refused raster tiles (429) but may still use the style-based tiles, so try those for the photo layer.
+let photo=false;
+function usePhoto(){
+  if(photo)return;const st=map.getStyle(),old=st.layers.find(l=>l.type==='raster');if(!old)return;photo=true;
+  map.addSource('photo',{type:'raster',tileSize:512,maxzoom:18,attribution:'© Mapbox © Maxar',tiles:['https://api.mapbox.com/styles/v1/mapbox/satellite-v9/tiles/512/{z}/{x}/{y}?access_token='+TOKEN]});
+  map.addLayer({id:'photo',type:'raster',source:'photo'},old.id);map.removeLayer(old.id);
+}
+map.on('error',e=>{
+  const s=e.error&&e.error.status;
+  if(e.sourceId==='dem'&&!fallback){setTimeout(useAws);return}
+  const src=e.sourceId&&map.getSource(e.sourceId);
+  if(src&&src.type==='raster'){if(e.sourceId!=='photo')setTimeout(usePhoto);else say('Satellite photos did not load: Mapbox is refusing them for this account.');return}
+  if(s===401||s===403)say('Mapbox refused the access token, so the map cannot load.');
+});
+map.on('style.load',()=>{
+  map.addSource('dem',{type:'raster-dem',url:'mapbox://mapbox.mapbox-terrain-dem-v1',tileSize:512,maxzoom:14});
+  map.setTerrain({source:'dem',exaggeration:EXAG});
+  map.setFog({color:'#e9d3c2','high-color':'#6fa9d6','horizon-blend':.06,'space-color':'#2c4f78','star-intensity':0});
+  map.addSource('all',{type:'geojson',data:{type:'FeatureCollection',features:TRAILS.map(t=>line(t.c))}});
+  map.addSource('sel',{type:'geojson',data:line(TRAILS[0].c)});
+  map.addSource('done',{type:'geojson',data:line([TRAILS[0].c[0],TRAILS[0].c[0]])});
+  const round={'line-join':'round','line-cap':'round'};
+  map.addLayer({id:'all',type:'line',source:'all',layout:round,paint:{'line-color':'#fff','line-width':2.5,'line-opacity':.55}});
+  map.addLayer({id:'sel-case',type:'line',source:'sel',layout:round,paint:{'line-color':'#10302d','line-width':9,'line-opacity':.7}});
+  map.addLayer({id:'sel',type:'line',source:'sel',layout:round,paint:{'line-color':'#35dccb','line-width':5}});
+  map.addLayer({id:'done',type:'line',source:'done',layout:round,paint:{'line-color':'#ff7f5c','line-width':5}});
+  ready=true;choose(TRAILS.find(t=>'#'+t.id===location.hash)||TRAILS[0]);requestAnimationFrame(tick);
+});
+
+function pad(){document.body.style.setProperty('--sheet',(innerWidth>=760?0:$('sheet').offsetHeight)+'px');const wide=innerWidth>=760,h=$('sheet').offsetHeight;return wide?{left:420,right:0,top:0,bottom:0}:{left:0,right:0,top:20,bottom:h}}
+function overview(t,ms=2600){
+  const b=new mapboxgl.LngLatBounds();t.c.forEach(c=>b.extend(c));
+  map.setPadding({left:0,right:0,top:0,bottom:0});
+  const P=pad(),cam=map.cameraForBounds(b,{padding:{left:P.left+36,right:36,top:P.top+36,bottom:P.bottom+36}});
+  go({center:b.getCenter(),zoom:Math.min((cam?cam.zoom:12.5)-.1,14.6),pitch:58,padding:P,duration:ms,settle:b.getCenter().toArray()});
+}
+// Terrain can shift the centre while the camera moves; nudge it back once settled.
+function settle(c,n=0){
+  if(fly||easing||performance.now()<holdUntil)return;
+  if(dist(map.getCenter().toArray(),c)>40&&n<3){go({center:c,duration:700});setTimeout(()=>settle(c,n+1),820)}
+}
+let easeId=0;
+function go(o){easing=true;const id=++easeId;map.easeTo({...o,essential:true});setTimeout(()=>{if(id===easeId){easing=false;if(o.settle)settle(o.settle)}},o.duration+60)}
+
+function choose(t){
+  cur=t;mode='orbit';fly=null;label('Fly through');
+  for(const b of $('chips').children){const on=b.dataset.id===t.id;b.setAttribute('aria-pressed',on);if(on)b.scrollIntoView({block:'nearest',inline:'center'})}
+  $('name').textContent=t.name;$('note').textContent=t.note;
+  map.getSource('sel').setData(line(t.c));map.getSource('done').setData(line([t.c[0],t.c[0]]));
+  mk.me.remove();mk.top.remove();
+  mk.a.getElement().textContent=t.from;mk.b.getElement().textContent=t.to;
+  mk.a.setLngLat(t.c[0]).addTo(map);mk.b.setLngLat(t.c[t.c.length-1]).addTo(map);
+  stats(t);profile(t);$('go').disabled=true;
+  overview(t);measure(t);
+}
+// Read heights from the loaded terrain. Rotation keeps the map busy, so poll instead of waiting for idle.
+let job=0;
+function measure(t){
+  const id=++job;let n=0;
+  const poll=()=>{
+    if(id!==job)return;n++;
+    const h=t.p.map(q=>map.queryTerrainElevation(q,{exaggerated:false}));
+    const ok=h.every(v=>v!=null)&&h.some(v=>Math.abs(v)>1);
+    if(ok&&!easing&&map.areTilesLoaded()||ok&&n>24)return done(h,true);
+    if(n===30&&!fallback){useAws();return}
+    if(n>50)return done(t.p.map(()=>0),false);
+    setTimeout(poll,400);
+  };
+  const done=(h,real)=>{
+    t.h=smooth(h,3);t.real=real;t.g=smooth(h,25);
+    // "Top" is the highest point after the first tenth of the trail, so there is always a climb to fly.
+    let k=Math.floor(t.p.length*.1);for(let i=k;i<t.p.length;i++)if(t.h[i]>t.h[k])k=i;
+    if(t.p.length-1-k<12)k=t.p.length-1;
+    t.k=k;mk.top.setLngLat(t.p[k]).addTo(map);
+    if(!fly){$('go').disabled=false;if(mode==='orbit'&&!easing){const b=new mapboxgl.LngLatBounds();t.c.forEach(c=>b.extend(c));settle(b.getCenter().toArray())}}
+    say(real?'':'Heights did not load, so the terrain is flat. The fly through still works.');
+    stats(t);profile(t);
+  };
+  poll();
+}
+function stats(t){
+  let s=(t.len/1000).toFixed(1)+' km one way';
+  if(t.real){let up=0,b=t.h[0];for(const v of t.h){if(v-b>3){up+=v-b;b=v}else if(b-v>3)b=v}
+    s+=' · about '+Math.round(up/5)*5+' m up · highest point '+Math.round(t.h[t.k])+' m'}
+  $('stats').textContent=s;
+}
+let px=null;
+function profile(t){
+  const e=$('prof'),W=e.clientWidth||340,H=58;px=null;
+  if(!t.real){e.innerHTML='';return}
+  const lo=Math.min(...t.h),hi=Math.max(...t.h,lo+40),n=t.h.length-1;
+  px=i=>[i/n*W,H-5-(at(t.h,i)-lo)/(hi-lo)*(H-14)];
+  let d='';for(let i=0;i<=n;i+=Math.max(1,Math.round(n/160))){const q=px(i);d+=(d?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}
+  const q=px(n);d+='L'+q[0]+' '+q[1];const k=px(t.k);
+  e.innerHTML=`<path d="${d}L${W} ${H}L0 ${H}Z" fill="#35dccb" opacity=".22"/><path d="${d}" fill="none" stroke="#35dccb" stroke-width="2"/><circle cx="${k[0]}" cy="${k[1]}" r="4" fill="#ff7f5c"/><circle id="dot" r="5" fill="#fff" cx="-20"/>`;
+}
+
+// --- flight
+function launch(from,to){
+  const t=cur,f0=map.getFreeCameraOptions(),c=map.getCenter(),m=Math.abs(to-from)*STEP;
+  fly={t,from,to,dir:Math.sign(to-from),ms:clamp(m/85,9,48)*1000,u:0,in:0,p0:{x:f0.position.x,y:f0.position.y,z:f0.position.z},c0:[c.lng,c.lat],alt:null,mark:0};
+  easeId++;map.stop();easing=false;mode='fly';label('Stop');say('');
+  mk.me.setLngLat(t.p[from]).addTo(map);
+}
+function camera(F,i){
+  const t=F.t,here=at(t.s,i),back=62; // 620 m behind
+  let j=i-F.dir*back,c=at(t.s,j);
+  const over=F.dir>0?-j:j-(t.s.length-1);
+  if(over>0){const e=F.dir>0?0:t.s.length-1,q=t.s[clamp(e+F.dir*20,0,t.s.length-1)],r=t.s[e],L=dist(r,q)||1;c=[r[0]-(q[0]-r[0])/L*over*STEP,r[1]-(q[1]-r[1])/L*over*STEP]}
+  const ground=map.queryTerrainElevation(c)||0;
+  const want=Math.max(at(t.g,i)*EXAG+390,ground+170);
+  F.alt=F.alt==null?want:F.alt+(want-F.alt)*(1-Math.exp(-F.dt/.7));
+  F.alt=Math.max(F.alt,ground+45);
+  return {pos:mapboxgl.MercatorCoordinate.fromLngLat(c,F.alt),look:at(t.s,i+F.dir*3)};
+}
+function step(F,dt){
+  F.dt=dt;
+  if(F.in<1)F.in=Math.min(1,F.in+dt/2.6);else F.u=Math.min(1,F.u+dt*1000/F.ms);
+  // gentle start and stop, steady in between
+  const u=F.u,r=.08,v=1/(1-r),w=u<r?v*u*u/(2*r):u>1-r?1-v*(1-u)*(1-u)/(2*r):v*(u-r/2),i=lerp(F.from,F.to,w);
+  const {pos,look}=camera(F,i),k=ease(F.in),o=map.getFreeCameraOptions();
+  o.position=new mapboxgl.MercatorCoordinate(lerp(F.p0.x,pos.x,k),lerp(F.p0.y,pos.y,k),lerp(F.p0.z,pos.z,k));
+  o.lookAtPoint([lerp(F.c0[0],look[0],k),lerp(F.c0[1],look[1],k)]);
+  map.setFreeCameraOptions(o);
+  mk.me.setLngLat(at(F.t.p,i));
+  const now=performance.now();
+  if(now-F.mark>120||F.u===1){F.mark=now;const e=Math.round(i);
+    if(F.dir>0)map.getSource('done').setData(line([...F.t.p.slice(0,e+1),at(F.t.p,i)]));
+    if(px&&$('dot')){const q=px(i);$('dot').setAttribute('cx',q[0]);$('dot').setAttribute('cy',q[1])}}
+  if(F.u===1)land(F);
+}
+function land(F){
+  const t=F.t;fly=null;
+  if(F.from===0&&F.to===t.k){
+    mode='top';label(t.k===t.p.length-1?'Fly back to the start':'Continue to '+t.to);
+    go({center:t.p[t.k],zoom:14.6,pitch:66,padding:pad(),duration:2200,settle:t.p[t.k]});
+  }else{mode='orbit';label('Fly through');overview(t,3200)}
+}
+$('go').onclick=()=>{
+  const t=cur,n=t.p.length-1;
+  if(mode==='fly'){fly=null;mode='orbit';label('Fly through');mk.me.remove();map.getSource('done').setData(line([t.c[0],t.c[0]]));overview(t,1800)}
+  else if(mode==='top')launch(t.k,t.k===n?0:n);
+  else{map.getSource('done').setData(line([t.c[0],t.c[0]]));launch(0,t.k)}
+};
+$('spin').onclick=()=>{spin=!spin;$('spin').textContent=spin?'Pause rotation':'Rotate';$('spin').setAttribute('aria-pressed',spin)};
+for(const ev of ['mousedown','touchstart','wheel'])map.on(ev,()=>{holdUntil=performance.now()+4000;if(mode!=='fly'){easeId++;easing=false}});
+for(const ev of ['mousemove','touchmove'])map.on(ev,e=>{if(e.originalEvent&&(e.originalEvent.buttons||e.originalEvent.touches))holdUntil=performance.now()+4000});
+
+function tick(now){
+  const dt=Math.min(.1,(now-last)/1000||0);last=now;
+  if(fly)step(fly,dt);
+  else if(spin&&!easing&&now>holdUntil&&!map.isMoving())map.setBearing(map.getBearing()+4*dt);
+  requestAnimationFrame(tick);
+}
+for(const t of TRAILS){const b=document.createElement('button');b.textContent=t.chip;b.dataset.id=t.id;b.setAttribute('aria-pressed',false);b.onclick=()=>ready&&choose(t);$('chips').append(b)}
+addEventListener('hashchange',()=>{const t=TRAILS.find(t=>'#'+t.id===location.hash);if(ready&&t&&t!==cur)choose(t)});
+addEventListener('resize',()=>{if(cur){profile(cur);if(!fly&&mode==='orbit')overview(cur,600)}});
+window.__state=()=>({mode,easing,cur:cur&&cur.id,k:cur&&cur.k,n:cur&&cur.p.length,real:cur&&cur.real,fallback,photo,u:fly&&fly.u,stats:$('stats').textContent,btn:$('go').textContent,bearing:map.getBearing(),pitch:map.getPitch(),center:map.getCenter().toArray()});
+}
+}
+</script>
+</body>
+</html>
