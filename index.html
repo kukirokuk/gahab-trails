@@ -251,6 +251,7 @@ function tick(now){
   requestAnimationFrame(tick);
 }
 for(const t of TRAILS){const b=document.createElement('button');b.textContent=t.chip;b.dataset.id=t.id;b.setAttribute('aria-pressed',false);b.onclick=()=>ready&&choose(t);$('chips').append(b)}
+addEventListener('hashchange',()=>{const t=TRAILS.find(t=>'#'+t.id===location.hash);if(ready&&t&&t!==cur)choose(t)});
 addEventListener('resize',()=>{if(cur){profile(cur);if(!fly&&mode==='orbit')overview(cur,600)}});
 window.__state=()=>({mode,easing,cur:cur&&cur.id,k:cur&&cur.k,n:cur&&cur.p.length,real:cur&&cur.real,fallback,photo,u:fly&&fly.u,stats:$('stats').textContent,btn:$('go').textContent,bearing:map.getBearing(),pitch:map.getPitch(),center:map.getCenter().toArray()});
 }
